@@ -45,7 +45,7 @@ are expanded only inside the accumulators and the vector unit.
 | BDU16 core vs simplified BF16 dot unit | 3.0× smaller | `synth/area_report.md` |
 | Anchored accumulator vs floating accumulator | 3.5× smaller | `synth/area_report.md` |
 | S1 default format (INT4 + Hadamard, /16, UE5M3) vs NVFP4-like / OCP MXFP4 | +0.2–3.5 dB / +1.9–9.2 dB SNR | `results/formats_snr.md` |
-| Training a transformer, every linear GEMM (fwd, dgrad, wgrad) in S1 4-bit | TRAINING_RESULT | `results/train_charlm.md` |
+| Training a transformer, every linear GEMM (fwd, dgrad, wgrad) in S1 4-bit, BF16 master weights | **+3.9 % val loss vs FP32**; naive MXFP4: +8.0 %; seed noise ±0.4 % | `results/train_charlm.md` |
 | KV cache tiered 8/4/2 bits by age | 4.1× smaller than BF16, +0.26 % loss (uniform 2-bit: +13 %) | `results/kv_compress.md` |
 
 ### Estimated (analytical model, assumptions stated in `model/perf/perf_model.py`)

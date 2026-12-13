@@ -255,10 +255,28 @@ is emulated end to end in `model/experiments/train_charlm.py`:
 | Adam moments | BF16 | nearest | – |
 | Saved activations | S1Q INT4 | nearest | H16 |
 
-Measured on a byte-level transformer (see `results/train_charlm.md`): the S1 recipe tracks
-the FP32 loss closely, while a naive MXFP4 recipe (power-of-two scales, no rotation, no
-stochastic rounding) degrades. The ablations show what rotation and stochastic rounding each
-contribute.
+Measured on a 4-layer byte-level transformer, 1000 steps, same data order
+(`results/train_charlm.md`):
+
+| Recipe | Val loss vs FP32 |
+|---|---:|
+| FP32, second seed (run-to-run noise) | −0.4 % |
+| **S1 recipe** | **+3.9 %** |
+| S1 with FP32 instead of BF16 master weights | +4.0 % |
+| S1 without stochastic rounding | +4.1 % |
+| S1 with FP4 instead of INT4 elements | +4.7 % |
+| S1 without Hadamard rotation | +4.7 % |
+| Naive MXFP4 (power-of-two /32, nearest, no rotation, FP32 master) | +8.0 % |
+
+What this shows:
+* S1 **halves the loss gap** of a naive 4-bit recipe.
+* BF16 master weights with stochastic rounding cost nothing measurable, which saves
+  2 bytes/param over an FP32 master.
+* INT4 beats FP4 in training too, and rotation is worth about 0.8 % (twice the seed noise).
+* The stochastic-rounding effect is within noise at this scale and step count.
+* The remaining ~4 % comes from the 4-bit GEMMs themselves. S1 can trade throughput for
+  accuracy by running chosen layers in INT8 (½ or ¼ rate) or by finishing training with an
+  INT8 phase.
 
 Throughput (model, 40 % utilisation): ~7,900 tokens/s for a 125M model (Chinchilla-optimal
 pre-training in ~3.6 days on one chip), ~3,600 tokens/s for 350M (~3 days on 8 chips), and
@@ -363,14 +381,16 @@ Each decision below was taken on measured data from this repository.
 | One multiplier type (5×5 signed) for all formats | separate FP4 / INT4 / INT8 datapaths | INT8 by nibble passes, no dead silicon |
 | Spend compression effort on the KV cache | entropy-code 4-bit weights | 4-bit codes have 3.6–3.9 bits of entropy, so only a 3–8 % gain; the KV cache compresses ≈6× at 32K tokens with tiering |
 | Tier the KV cache by age; eviction opt-in | uniform 2-bit KV, or aggressive eviction | uniform INT2S: +13 % loss; tiered 8/4/2: +0.26 %; 50 % eviction: +6–8 % (`results/kv_compress.md`) |
+| BF16 master weights with stochastic rounding | FP32 master | no measurable loss difference (+3.9 % vs +4.0 %), 2 bytes/param less |
 | LPDDR4X, 22 nm | HBM, 5/7 nm | cost; compression recovers the bandwidth |
 
 ## 14. Risks and open questions
 
-* **Training at scale**: the recipe is validated here on a small model. Low-precision
-  training literature reports that the same ingredients (block scaling with fine scales,
-  Hadamard rotation, stochastic rounding of gradients, a few high-precision layers) hold up
-  at billions of parameters, but S1 must re-validate on larger runs (phase 1, FPGA).
+* **Training quality**: on the test model the S1 recipe is 3.9 % behind FP32 in validation loss
+  after 1000 steps (naive MXFP4: 8 %). The low-precision training literature reports the same
+  ingredients (fine block scales, Hadamard rotation, stochastic rounding, a few high-precision
+  layers) working at billions of parameters, but S1 must re-validate on larger and longer runs
+  (phase 1, FPGA). The fallback is INT8 for selected layers at ½–¼ rate.
 * **Anchor maintenance**: anchors must be updated whenever a tensor is written. The
   accumulator flags violations (`ovf`) and the runtime falls back to the PSUM path.
 * **Eviction policy**: eviction cost 1–8 % loss in our measurements and can hurt tasks that
