@@ -229,7 +229,7 @@ def s1_linear(x: torch.Tensor, w: torch.Tensor, recipe: Recipe) -> torch.Tensor:
 def recipe(name: str) -> Recipe:
     if name == "fp32":
         return Recipe()
-    if name == "s1":
+    if name in ("s1", "s1_fp32m"):
         # S1 default: INT4 everywhere, UE5M3/16, Hadamard on every GEMM,
         # stochastic rounding on gradients, random signs on the wgrad rotation
         f = QCfg("int4", rotate=True)
@@ -259,7 +259,7 @@ def recipe(name: str) -> Recipe:
     raise ValueError(name)
 
 
-RECIPES = ["fp32", "s1", "s1_fp4", "s1_nosr", "s1_norot", "mxfp4"]
+RECIPES = ["fp32", "s1", "s1_fp4", "s1_nosr", "s1_norot", "mxfp4", "s1_fp32m"]
 
 
 def bf16_round(x: torch.Tensor, stochastic: bool) -> torch.Tensor:

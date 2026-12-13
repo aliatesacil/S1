@@ -31,7 +31,7 @@ from common import GPT, RESULTS, AdamW, batches, evaluate, load_corpus
 def run(recipe, data_tr, data_va, steps, ctx, bs, lr, seed, log_every):
     torch.manual_seed(seed)
     model = GPT(ctx=ctx, recipe_name=recipe)
-    master = "fp32" if recipe in ("fp32", "mxfp4") else "bf16_sr"
+    master = "fp32" if recipe in ("fp32", "mxfp4", "s1_fp32m") else "bf16_sr"
     opt = AdamW(model.parameters(), lr=lr, master=master)
     gen = torch.Generator().manual_seed(seed)
     it = batches(data_tr, ctx, bs, gen)
@@ -53,7 +53,7 @@ def run(recipe, data_tr, data_va, steps, ctx, bs, lr, seed, log_every):
             curve.append((step, va))
             print("  %-9s step %5d  train %.4f  val %.4f  (%.0fs)" % (recipe, step, loss.item(), va,
                                                                      time.time() - t0), flush=True)
-    if recipe == "fp32":
+    if recipe == "fp32" and seed == 0:
         os.makedirs(RESULTS, exist_ok=True)
         torch.save(model.state_dict(), os.path.join(RESULTS, "charlm_fp32.pt"))
     return curve, time.time() - t0
@@ -69,6 +69,7 @@ def main():
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--threads", type=int, default=0)
     ap.add_argument("--report", action="store_true", help="only rebuild the table")
+    ap.add_argument("--tag", default="", help="suffix for the result name (e.g. a second seed)")
     args = ap.parse_args()
     if args.report:
         report(os.path.join(RESULTS, "train_charlm"))
@@ -90,7 +91,7 @@ def main():
                           log_every=max(1, args.steps // 5))
         json.dump({"curve": curve, "final_val": curve[-1][1], "seconds": secs, "steps": args.steps,
                    "ctx": args.ctx, "bs": args.bs},
-                  open(os.path.join(rdir, r + ".json"), "w"), indent=1)
+                  open(os.path.join(rdir, r + args.tag + ".json"), "w"), indent=1)
     report(rdir)
 
 
@@ -113,9 +114,18 @@ def report(rdir):
              "wgrad GEMMs in the listed number format; attention softmax/score math stays in floating",
              "point (it runs on the S1 vector unit).",
              "",
+             "",
+             "Recipes: `fp32` reference; `s1` = S1 default (INT4 + H16 + UE5M3/16 in all three GEMMs,",
+             "stochastic rounding of gradients, random-sign H16 on wgrad, BF16 master weights with",
+             "stochastic rounding, LM head in block INT8); `s1_fp4` = same with FP4 elements; `s1_nosr` =",
+             "no stochastic rounding; `s1_norot` = no Hadamard rotation; `s1_fp32m` = S1 GEMMs with FP32",
+             "master weights (isolates the BF16-master cost); `mxfp4` = naive OCP-MX-style FP4 (power-of-two",
+             "scale per 32, nearest rounding, no rotation, FP32 master); `fp32_seed1` = FP32 with another",
+             "seed (run-to-run noise).",
+             "",
              "| Recipe | Final val loss | vs FP32 | Bits per byte |",
              "|---|---:|---:|---:|"]
-    order = ["fp32", "s1", "s1_fp4", "s1_nosr", "s1_norot", "mxfp4"]
+    order = ["fp32", "fp32_seed1", "s1", "s1_fp32m", "s1_fp4", "s1_nosr", "s1_norot", "mxfp4"]
     for r in order + [k for k in results if k not in order]:
         if r not in results:
             continue
