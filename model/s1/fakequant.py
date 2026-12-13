@@ -65,8 +65,21 @@ def _scale_ue5m3(s_ideal: torch.Tensor) -> torch.Tensor:
 
 
 def _scale_e8m0(s_ideal: torch.Tensor) -> torch.Tensor:
-    # OCP MX convention: 2^(floor(log2 amax) - emax_elem); elements may clip
+    # power-of-two scale, rounded up so no element clips
     return torch.exp2(torch.ceil(torch.log2(s_ideal.clamp_min(1e-30))))
+
+
+def _scale_e8m0_ocp(amax: torch.Tensor, elem: str) -> torch.Tensor:
+    # OCP MX v1.0 rule: 2^(floor(log2 amax) - emax_elem); elements may saturate
+    emax = {"fp4": 2, "int4": 2, "int8": 6, "int2s": 0}[elem]
+    return torch.exp2(torch.floor(torch.log2(amax.clamp_min(1e-30))) - emax)
+
+
+def _scale_e4m3(s_ideal: torch.Tensor) -> torch.Tensor:
+    # FP8 E4M3 scale, round to nearest (NVFP4-style; elements may saturate)
+    s = s_ideal.clamp_min(1e-30)
+    e = torch.floor(torch.log2(s))
+    return torch.round(s / torch.exp2(e) * 8) / 8 * torch.exp2(e)
 
 
 def _round(y: torch.Tensor, stochastic: bool) -> torch.Tensor:
@@ -117,6 +130,10 @@ def quantize(x: torch.Tensor, cfg: QCfg, dim: int = -1) -> torch.Tensor:
         s = _scale_ue5m3(s_ideal)
     elif cfg.scale == "e8m0":
         s = _scale_e8m0(s_ideal)
+    elif cfg.scale == "e8m0_ocp":
+        s = _scale_e8m0_ocp(amax, cfg.elem)
+    elif cfg.scale == "e4m3":
+        s = _scale_e4m3(s_ideal)
     else:
         s = s_ideal.clamp_min(1e-30)
     q = _quant_grid(xb / s, cfg.elem, cfg.stochastic)

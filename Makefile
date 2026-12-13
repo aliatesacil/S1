@@ -2,6 +2,7 @@
 #
 #   make test      golden-model unit tests + RTL vs golden-model simulation
 #   make lint      Verilator lint of all RTL
+#   make faults    fault injection: every injected RTL bug must be caught
 #   make synth     Yosys generic synthesis -> synth/area_report.md
 #   make experiments  numerical experiments (writes results/)
 #   make perf      SoC performance / area / power model
@@ -26,7 +27,7 @@ tb_deps_rng     := rtl/s1_rng.v
 tb_deps_quant16 := rtl/s1_quant16.v
 tb_deps_tile    := rtl/s1_tile.v $(RTL_CORE)
 
-.PHONY: all test model-test vectors sim lint synth experiments perf clean
+.PHONY: all test model-test vectors sim lint faults synth experiments perf clean
 
 all: test
 
@@ -59,6 +60,9 @@ lint:
 	verilator --lint-only -Wall -Wno-DECLFILENAME rtl/s1_fwht16.v
 	verilator --lint-only -Wall -Wno-DECLFILENAME rtl/s1_rng.v
 	@echo "lint clean"
+
+faults: vectors
+	$(PY) tb/fault_injection.py
 
 synth:
 	$(PY) synth/run_synth.py

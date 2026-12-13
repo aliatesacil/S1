@@ -1,0 +1,92 @@
+[
+ {
+  "name": "BF16 cache (reference)",
+  "loss": 1.8545818030834198,
+  "bits": 16.0,
+  "delta": 0.0
+ },
+ {
+  "name": "INT8 everywhere",
+  "loss": 1.8546258161465328,
+  "bits": 8.5,
+  "delta": 0.0023732068890058855
+ },
+ {
+  "name": "INT4, no rotation",
+  "loss": 1.8698870539665222,
+  "bits": 4.5,
+  "delta": 0.825266960867177
+ },
+ {
+  "name": "INT4 + Hadamard",
+  "loss": 1.8724571218093236,
+  "bits": 4.5,
+  "delta": 0.9638463343156101
+ },
+ {
+  "name": "INT2S, no rotation",
+  "loss": 2.096829036871592,
+  "bits": 2.5,
+  "delta": 13.062094828355008
+ },
+ {
+  "name": "INT2S + Hadamard",
+  "loss": 2.1245329876740775,
+  "bits": 2.5,
+  "delta": 14.555906034548482
+ },
+ {
+  "name": "Tiered 8/4/2",
+  "loss": 1.859449788928032,
+  "bits": 3.8570038910505837,
+  "delta": 0.26248428818391734
+ },
+ {
+  "name": "Tiered 8/4/2 + Hadamard",
+  "loss": 1.8588642279307048,
+  "bits": 3.8570038910505837,
+  "delta": 0.23091053951704854
+ },
+ {
+  "name": "Tiered 8/4",
+  "loss": 1.8556551684935887,
+  "bits": 4.983463035019455,
+  "delta": 0.05787641226633333
+ },
+ {
+  "name": "Eviction only, keep 75% (accumulated score)",
+  "loss": 1.891120711962382,
+  "bits": 12.063715953307392,
+  "delta": 1.9701966674218863
+ },
+ {
+  "name": "Eviction only, keep 75% (mean score)",
+  "loss": 1.87622066338857,
+  "bits": 12.063715953307392,
+  "delta": 1.166778422454784
+ },
+ {
+  "name": "Eviction only, keep 50% (accumulated score)",
+  "loss": 2.0019668340682983,
+  "bits": 8.089494163424124,
+  "delta": 7.947076302584044
+ },
+ {
+  "name": "Eviction only, keep 50% (mean score)",
+  "loss": 1.9696693221728008,
+  "bits": 8.089494163424124,
+  "delta": 6.205577931263906
+ },
+ {
+  "name": "Tiered 8/4/2 + keep 75% (mean score)",
+  "loss": 1.8837442348400752,
+  "bits": 3.0673676328745643,
+  "delta": 1.5724532456950824
+ },
+ {
+  "name": "Tiered 8/4/2 + keep 50% (mean score)",
+  "loss": 1.9854528258244197,
+  "bits": 2.27992980798704,
+  "delta": 7.0566325261799845
+ }
+]
