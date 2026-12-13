@@ -210,7 +210,8 @@ token. The RCE manages the KV cache as compressed, paged, ageing memory:
   budget, and a recent window is always kept. Measured: mean mass beats H2O-style accumulated
   mass, but eviction costs more quality than tiering, so it is off by default.
 * **Rotation (per-model option)**: H16 along head_dim before compression. It made no
-  difference on the test model, whose keys have no outlier channels.
+  measurable difference on the test model, whose strongest key channel is only 2.1× the
+  median channel RMS. It is enabled per model when calibration shows outlier channels in K.
 * **Result** (model, `results/perf.md`): an 8B model at 32K context drops from 4.29 GB of KV
   cache to 0.69 GB (tiered), and decode speeds up 1.7×. A 3B model can run **16 parallel
   8K-token reasoning traces** in 16 GB at ~94 tokens/s aggregate; in BF16 they do not fit.
@@ -340,7 +341,7 @@ The datapath is small enough that phases 1–2 need no commercial IP at all.
 | AACC + FP32 converter | RTL done, verified (15,000 steps) |
 | XACC (partial-sum unit) | RTL done, verified (10,000 steps) |
 | FWHT16 | RTL done, verified (2,000 vectors) |
-| QUANT16 + RNG | RTL done, verified (8,000 vectors incl. stochastic rounding) |
+| QUANT16 + RNG | RTL done for INT4/FP4, verified (8,000 vectors incl. stochastic rounding); INT2S/INT8 encode specified |
 | Tensor tile (edge decode, BDU array, AACC, drain) | RTL done, verified (200 GEMM tiles, all formats) |
 | Gate-level area | Yosys flow done (`make synth`) |
 | BFP aligner, vector unit, PSUM control, sequencer | specified |
@@ -355,7 +356,7 @@ Each decision below was taken on measured data from this repository.
 | Decision | Alternative rejected | Evidence |
 |---|---|---|
 | INT4 + Hadamard as the default element | FP4 E2M1 default | Rotated blocks are near-Gaussian; INT4 beats FP4 by 0.7–6 dB after rotation, and S1's default beats an NVFP4-like format by 0.2–3.5 dB at equal storage (`results/formats_snr.md`) |
-| UE5M3 block scale | power-of-two E8M0 (OCP MX) | +3.0 dB SNR for +17 % BDU area |
+| UE5M3 block scale | power-of-two E8M0 (OCP MX) | +2.9–3.0 dB SNR for +17 % BDU area |
 | 16-element blocks | 32-element | finer scales track local magnitude; 1 scale byte per 16 = 0.5 bit/element |
 | Anchored fixed-point accumulation in the tile | floating accumulator per BDU (XACC) | XACC was 29 % of the BDU+accumulator area; AACC is 3.5× smaller (`synth/area_report.md`) |
 | Decode at the tile edge | decode inside each BDU | 902 GE per decoder bank; R+C banks instead of 2·R·C |

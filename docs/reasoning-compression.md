@@ -87,7 +87,8 @@ What the data says:
    accumulated-mass rule of H2O-style eviction, which favours early tokens simply because more
    queries have seen them. The RCE therefore uses mean mass, and eviction is opt-in.
 3. **Rotation does not help the KV cache of this model.** INT4 with or without Hadamard
-   rotation is within 0.13 %. The keys of this small model have no strong outlier channels.
+   rotation is within 0.13 %. The keys of this small model have no strong outlier channels
+   (measured: the largest per-channel RMS of K is at most 2.1× the median, in every head).
    Rotation is kept as a per-model switch, for models whose calibration shows outlier
    channels in K.
 

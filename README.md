@@ -105,7 +105,7 @@ results/                 generated reports
    passes) all decode to 5-bit signed integers. The format's power of two moves to the
    exponent path.
 2. **Block scales with a mantissa.** UE5M3 (unsigned, 5-bit exponent, 3-bit mantissa) per 16
-   elements: +3 dB over power-of-two scales for +17 % BDU area.
+   elements: +2.9–3.0 dB over power-of-two scales for +17 % BDU area.
 3. **Rotate, then compress.** A 16-point Hadamard (adders only; 1/4 is an exact shift) spreads
    outliers before 4-bit rounding. With it, INT4 beats FP4.
 4. **Scales are metadata, so accumulate in fixed point.** Row and column maximum exponents are

@@ -61,7 +61,7 @@ def run(recipe, data_tr, data_va, steps, ctx, bs, lr, seed, log_every):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--steps", type=int, default=1500)
+    ap.add_argument("--steps", type=int, default=1000)
     ap.add_argument("--recipes", default="fp32,s1,s1_fp4,s1_nosr,s1_norot,mxfp4")
     ap.add_argument("--ctx", type=int, default=256)
     ap.add_argument("--bs", type=int, default=16)

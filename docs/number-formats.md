@@ -55,8 +55,8 @@ zeros is just zero elements.
 **Why not power-of-two (E8M0) scales, as in OCP MX?** With a power-of-two scale the block
 maximum lands anywhere in a 2:1 range below the grid maximum, which wastes about half a bit
 on average. Three mantissa bits narrow that to 1.125:1. Measured (`results/formats_snr.md`):
-UE5M3 gives **+3.0 dB SNR** (half an effective bit) over a power-of-two scale at the same
-storage, on every tensor population tested. It costs **+17 % BDU area**
+UE5M3 gives **+2.9 to +3.0 dB SNR** (half an effective bit) over a power-of-two scale at the
+same storage, on every tensor population tested. It costs **+17 % BDU area**
 (`synth/area_report.md`), because the scale needs one 4×4-bit multiply plus one 14×8-bit multiply per 16 MACs. A tensor-level power of
 two (the *tensor exponent* in the descriptor) covers the rest of the dynamic range, for
 example for gradients.
@@ -65,7 +65,10 @@ example for gradients.
 = 7 (INT4), 6 (FP4), 1.5 (INT2S) or 127 (INT8). No element ever clips (except when the scale
 saturates at the top of its range). The RTL finds `s` without a divider. It normalises
 `amax` to 8 bits plus a sticky bit, so the search becomes 16 constant comparisons
-(`hw.choose_scale_lzc`, proven equal to the reference definition in the tests).
+(`hw.choose_scale_lzc`, proven equal to the reference definition in the tests). The QUANT16
+RTL implements the INT4 and FP4 encoders; the INT2S and INT8 encoders (needed by the KV tiers
+and INT8 layers) are the same structure with different constants. They are specified and
+emulated, but not yet in RTL.
 
 ## 3. Rotation: the 16-point Hadamard
 
