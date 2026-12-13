@@ -12,7 +12,7 @@ import os
 
 import torch
 
-from common import GPT, RESULTS, batches, load_corpus
+from common import RESULTS, batches, load_checkpoint, load_corpus
 from s1 import fakequant as fq
 
 torch.manual_seed(0)
@@ -46,8 +46,7 @@ def model_tensors():
     ck = os.path.join(RESULTS, "charlm_fp32.pt")
     if not os.path.exists(ck):
         return {}
-    model = GPT()
-    model.load_state_dict(torch.load(ck))
+    model, mcfg = load_checkpoint(ck)
     model.eval()
     w = [m.weight.detach() for m in model.modules() if hasattr(m, "recipe")]   # blocks along in_features
     acts, grads = [], []

@@ -16,15 +16,22 @@ ROOT = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, os.path.join(ROOT, "model"))
 from s1 import fakequant as fq  # noqa: E402
 
-RESULTS = os.path.join(ROOT, "results")
+# S1_RESULTS redirects all outputs (used by the Colab runner to keep GPU runs separate)
+RESULTS = os.environ.get("S1_RESULTS") or os.path.join(ROOT, "results")
 
 
-def load_corpus(max_bytes: int = 6_000_000) -> torch.Tensor:
+def corpus_bytes(max_bytes: int = 6_000_000) -> bytes:
     """Byte-level corpus: the Python standard library sources on this machine.
 
     Deterministic (sorted file list), offline, and code has real long-range
     structure (indentation, names, brackets) for the attention experiments.
+    If S1_CORPUS names a file, that file is used instead, so runs on another
+    machine (e.g. a Colab VM with a different Python) see the same data.
     """
+    path = os.environ.get("S1_CORPUS")
+    if path:
+        with open(path, "rb") as fh:
+            return fh.read()[:max_bytes]
     import sysconfig
     libdir = sysconfig.get_paths()["stdlib"]
     files = sorted(glob.glob(os.path.join(libdir, "*.py")))
@@ -34,14 +41,26 @@ def load_corpus(max_bytes: int = 6_000_000) -> torch.Tensor:
             buf += fh.read() + b"\n"
         if len(buf) >= max_bytes:
             break
-    return torch.frombuffer(bytearray(buf[:max_bytes]), dtype=torch.uint8).long()
+    return bytes(buf[:max_bytes])
 
 
-def batches(data: torch.Tensor, ctx: int, bs: int, gen: torch.Generator):
+def load_corpus(max_bytes: int = 6_000_000) -> torch.Tensor:
+    return torch.frombuffer(bytearray(corpus_bytes(max_bytes)), dtype=torch.uint8).long()
+
+
+def pick_device(name: str = "auto") -> torch.device:
+    if name == "auto":
+        name = "cuda" if torch.cuda.is_available() else "cpu"
+    return torch.device(name)
+
+
+def batches(data: torch.Tensor, ctx: int, bs: int, gen: torch.Generator, device=None):
     while True:
         ix = torch.randint(0, len(data) - ctx - 1, (bs,), generator=gen)
         x = torch.stack([data[i:i + ctx] for i in ix])
         y = torch.stack([data[i + 1:i + ctx + 1] for i in ix])
+        if device is not None:
+            x, y = x.to(device, non_blocking=True), y.to(device, non_blocking=True)
         yield x, y
 
 
@@ -140,10 +159,33 @@ class AdamW:
             p.grad = None
 
 
+DEFAULT_CFG = dict(d=128, nl=4, nh=4, ctx=256)
+
+
+def save_checkpoint(model: "GPT", cfg: dict, path: str):
+    """Save weights (path) and the model shape (path with .json) for later studies."""
+    import json
+    torch.save({k: v.detach().cpu() for k, v in model.state_dict().items()}, path)
+    with open(os.path.splitext(path)[0] + ".json", "w") as f:
+        json.dump(cfg, f)
+
+
+def load_checkpoint(path: str, device="cpu") -> tuple["GPT", dict]:
+    """Load an FP32 checkpoint written by save_checkpoint (or an older bare state dict)."""
+    import json
+    cfg = dict(DEFAULT_CFG)
+    meta = os.path.splitext(path)[0] + ".json"
+    if os.path.exists(meta):
+        cfg.update(json.load(open(meta)))
+    model = GPT(d=cfg["d"], nl=cfg["nl"], nh=cfg["nh"], ctx=cfg["ctx"])
+    model.load_state_dict(torch.load(path, map_location="cpu"))
+    return model.to(device).eval(), cfg
+
+
 @torch.no_grad()
 def evaluate(model, data, ctx, nbatch=24, bs=32, seed=7):
     gen = torch.Generator().manual_seed(seed)
-    it = batches(data, ctx, bs, gen)
+    it = batches(data, ctx, bs, gen, device=next(model.parameters()).device)
     model.eval()
     tot = 0.0
     for _ in range(nbatch):

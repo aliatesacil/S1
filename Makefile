@@ -6,6 +6,7 @@
 #   make synth     Yosys generic synthesis -> synth/area_report.md
 #   make experiments  numerical experiments (writes results/)
 #   make perf      SoC performance / area / power model
+#   make colab-train  train the experiments on a Google Colab GPU (colab/README.md)
 #
 # Needs: python3 (numpy, pytest; torch for experiments), iverilog, verilator, yosys
 
@@ -27,7 +28,7 @@ tb_deps_rng     := rtl/s1_rng.v
 tb_deps_quant16 := rtl/s1_quant16.v
 tb_deps_tile    := rtl/s1_tile.v $(RTL_CORE)
 
-.PHONY: all test model-test vectors sim lint faults synth experiments perf clean
+.PHONY: all test model-test vectors sim lint faults synth experiments perf colab-train clean
 
 all: test
 
@@ -74,6 +75,9 @@ experiments:
 
 perf:
 	$(PY) model/perf/perf_model.py
+
+colab-train:
+	colab/train_on_colab.sh
 
 clean:
 	rm -rf $(BUILD)

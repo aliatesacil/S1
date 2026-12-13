@@ -27,7 +27,7 @@ import sys
 import torch
 import torch.nn.functional as F
 
-from common import GPT, RESULTS, batches, load_corpus
+from common import RESULTS, batches, load_checkpoint, load_corpus, pick_device
 from s1 import fakequant as fq
 
 CTX = 256
@@ -59,8 +59,9 @@ class KVHook:
     def __call__(self, q, k, v):
         B, H, T, hd = q.shape
         scale = 1 / math.sqrt(hd)
-        qi = torch.arange(T).view(T, 1)
-        kj = torch.arange(T).view(1, T)
+        dev = q.device
+        qi = torch.arange(T, device=dev).view(T, 1)
+        kj = torch.arange(T, device=dev).view(1, T)
         age = qi - kj                                      # >= 0 is visible
         causal = age >= 0
         qr = fq.rotate(q, -1) if self.rotate else q
@@ -87,7 +88,7 @@ class KVHook:
             keep_old = old & (rank < n_old_keep.view(1, 1, T, 1))
             keep = (causal & (age < self.window)) | keep_old
 
-        scores = torch.zeros(B, H, T, T)
+        scores = torch.zeros(B, H, T, T, device=dev)
         vt = []
         for (hi, elem), m in zip(self.tiers, tier_masks):
             kc = compress(k, elem, self.rotate)
@@ -116,7 +117,7 @@ def eval_cfg(model, data, cfg, nbatch=24, bs=16):
         blk.attn_hook = h
         hooks.append(h)
     gen = torch.Generator().manual_seed(11)
-    it = batches(data, CTX, bs, gen)
+    it = batches(data, CTX, bs, gen, device=next(model.parameters()).device)
     tot = 0.0
     for _ in range(nbatch):
         x, y = next(it)
@@ -152,13 +153,18 @@ CONFIGS = [
 
 
 def main():
-    torch.set_num_threads(1)
+    import argparse
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--device", default="auto", help="auto | cpu | cuda")
+    args = ap.parse_args()
+    device = pick_device(args.device)
+    if device.type == "cpu":
+        torch.set_num_threads(1)
     ck = os.path.join(RESULTS, "charlm_fp32.pt")
     if not os.path.exists(ck):
         sys.exit("run train_charlm.py --recipes fp32 first")
-    model = GPT(ctx=CTX)
-    model.load_state_dict(torch.load(ck))
-    model.eval()
+    model, mcfg = load_checkpoint(ck, device)
+    assert mcfg["ctx"] >= CTX, "the KV study evaluates at a %d-token context" % CTX
     data = load_corpus()
     data_va = data[int(0.95 * len(data)):]
 
@@ -174,7 +180,8 @@ def main():
 
     lines = ["# Reasoning compression: KV-cache experiment",
              "",
-             "Model: FP32 byte-level transformer from `train_charlm.py` (4 layers, head_dim 32,",
+             "Model: FP32 byte-level transformer from `train_charlm.py` (%d layers, d=%d, head_dim %d,"
+             % (mcfg["nl"], mcfg["d"], mcfg["d"] // mcfg["nh"]),
              "context %d). The KV cache is emulated per (query, key) pair: a key/value's storage"
              % CTX,
              "format depends on its age, as the S1 Reasoning Compression Engine stores it.",

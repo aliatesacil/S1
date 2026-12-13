@@ -73,7 +73,11 @@ make faults        # fault injection: every injected RTL bug must be caught
 make synth         # Yosys gate counts -> synth/area_report.md
 make perf          # performance/area/power model -> results/perf.md
 make experiments   # format study, training runs, KV-cache study -> results/
+make colab-train   # the same training runs, larger, on a Google Colab GPU -> results/colab/
 ```
+
+`make colab-train` uses the [Google Colab CLI](https://github.com/googlecolab/google-colab-cli);
+see [`colab/README.md`](colab/README.md) for the one-time sign-in and settings.
 
 ## Layout
 
@@ -96,6 +100,7 @@ model/s1/hw.py           bit-exact golden model
 model/s1/fakequant.py    fast torch emulation of S1 arithmetic (training / inference studies)
 model/experiments/       formats_snr.py, train_charlm.py, kv_compress.py
 model/perf/perf_model.py SoC performance, area, power, cost model
+colab/                   run the training experiments on a Google Colab GPU (Colab CLI)
 results/                 generated reports
 ```
 
