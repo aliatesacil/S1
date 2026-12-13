@@ -206,6 +206,97 @@ def xacc_to_fp32_bits(m: int, e: int) -> int:
     return (sign << 31) | (biased << 23) | (mant & 0x7FFFFF)
 
 
+# ----------------------------------------------------------------------------
+# AACC: anchored fixed-point accumulator (inside the tensor tile)
+# ----------------------------------------------------------------------------
+AACC_G = 16          # guard bits below the anchor
+AACC_W = 48          # accumulator width
+
+
+class Aacc:
+    """Anchored accumulator.  Mirrors s1_aacc.v.
+
+    All block products of one output satisfy e <= eref (eref comes from the
+    row/column max block exponents in the tensor descriptors), so
+        acc += (v << G) >> (eref - e)          (arithmetic shift == floor)
+    and the result is acc * 2^(eref - G).
+    """
+
+    def __init__(self):
+        self.acc = 0
+        self.ovf = False
+
+    def add(self, v: int, e: int, eref: int, first: bool = False):
+        d = eref - e
+        neg = d < 0
+        d = 0 if neg else min(d, 63)
+        c = (v << AACC_G) >> d
+        if first:
+            self.acc, self.ovf = c, neg
+        else:
+            self.acc += c
+            self.ovf |= neg
+        assert -(1 << (AACC_W - 1)) <= self.acc < (1 << (AACC_W - 1))
+
+
+def fx_to_fp32_bits(acc: int, ex: int) -> int:
+    """RNE conversion of acc * 2^ex to binary32 bits (FTZ, +-inf on overflow).
+
+    Mirrors s1_fx2fp32.v.
+    """
+    if acc == 0:
+        return 0
+    sign = 1 if acc < 0 else 0
+    mag = -acc if sign else acc
+    L = mag.bit_length()
+    if L > 24:
+        sh = L - 24
+        mant = mag >> sh
+        rem = mag & ((1 << sh) - 1)
+        half = 1 << (sh - 1)
+        if rem > half or (rem == half and (mant & 1)):
+            mant += 1
+    else:
+        mant = mag << (24 - L)
+    exp_unb = ex + L - 1
+    if mant == (1 << 24):
+        mant >>= 1
+        exp_unb += 1
+    biased = exp_unb + 127
+    if biased >= 255:
+        return (sign << 31) | (0xFF << 23)
+    if biased <= 0:
+        return sign << 31
+    return (sign << 31) | (biased << 23) | (mant & 0x7FFFFF)
+
+
+def eff_exp(scale: int, fmt: int) -> int:
+    """Effective block exponent x = e_scale + off(fmt) (what s1_decode16 emits)."""
+    return ((scale >> 3) & 0x1F) + FMT_OFF[fmt]
+
+
+def tile_gemm(a_blocks, b_blocks, fmt_a, fmt_b):
+    """Reference for s1_tile: one R x C output tile over K-blocks.
+
+    a_blocks[k][r] = (codes[16], scale), b_blocks[k][c] = (codes[16], scale).
+    Returns (fp32_bits[r][c], ovf, a_xmax[r], b_xmax[c]).
+    """
+    R, C = len(a_blocks[0]), len(b_blocks[0])
+    axm = [max(eff_exp(a_blocks[k][r][1], fmt_a) for k in range(len(a_blocks))) for r in range(R)]
+    bxm = [max(eff_exp(b_blocks[k][c][1], fmt_b) for k in range(len(b_blocks))) for c in range(C)]
+    out, ovf = [[0] * C for _ in range(R)], False
+    for r in range(R):
+        for c in range(C):
+            acc = Aacc()
+            eref = axm[r] + bxm[c] - 36
+            for k in range(len(a_blocks)):
+                (ca, sa), (cb, sb) = a_blocks[k][r], b_blocks[k][c]
+                acc.add(*bdu16(ca, cb, fmt_a, fmt_b, sa, sb), eref, first=(k == 0))
+            out[r][c] = fx_to_fp32_bits(acc.acc, eref - AACC_G)
+            ovf |= acc.ovf
+    return out, ovf, axm, bxm
+
+
 def fp32_from_bits(b: int) -> float:
     import struct
     return struct.unpack("<f", struct.pack("<I", b & 0xFFFFFFFF))[0]

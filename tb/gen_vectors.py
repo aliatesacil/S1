@@ -150,27 +150,50 @@ def gen_quant(n=8000):
     return write("quant", lines)
 
 
+def gen_aacc(nseq=500):
+    lines = []
+    acc = hw.Aacc()
+    for _ in range(nseq):
+        length = rng.randrange(1, 60)
+        eref = rng.randrange(-38, 35)
+        bad = rng.random() < 0.05            # some sequences violate the anchor
+        for i in range(length):
+            v = rng.randrange(-(1 << 20) + 1, 1 << 20) >> rng.choice([0, 0, 4, 12])
+            e = eref - rng.choice([0, 0, 1, 3, 9, 17, 40, 70])
+            if bad and rng.random() < 0.2:
+                e = min(eref + 1, 127)
+                v >>= 6
+            acc.add(v, e, eref, first=(i == 0))
+            lines.append(pack([(1 if i == 0 else 0, 4), (v, 24), (e, 8), (eref, 8),
+                               (acc.acc, 48), (int(acc.ovf), 4),
+                               (hw.fx_to_fp32_bits(acc.acc, eref - hw.AACC_G), 32)]))
+    return write("aacc", lines)
+
+
 def gen_tile(ntest=200, R=4, C=4):
     lin, lout = [], []
     for t in range(ntest):
         kb = rng.randrange(1, 13)
         fa, fb = rng.choice([0, 1, 2, 3, 4]), rng.choice([0, 1, 2, 3, 4])
-        accs = [[hw.Xacc() for _ in range(C)] for _ in range(R)]
+        A = [[([rng.randrange(16) for _ in range(16)], rng.randrange(40, 216)) for _ in range(R)]
+             for _ in range(kb)]
+        B = [[([rng.randrange(16) for _ in range(16)], rng.randrange(40, 216)) for _ in range(C)]
+             for _ in range(kb)]
+        out, ovf, axm, bxm = hw.tile_gemm(A, B, fa, fb)
+        assert not ovf
+        for _ in range(max(0, C - kb)):   # tile ends must be >= C cycles apart (drain)
+            lin.append(pack([(0, 20), (0, R * 72 + 32), (0, C * 72 + 32)]))
         for k in range(kb):
-            A = [[rng.randrange(16) for _ in range(16)] for _ in range(R)]
-            B = [[rng.randrange(16) for _ in range(16)] for _ in range(C)]
-            sa = [rng.randrange(80, 176) for _ in range(R)]
-            sb = [rng.randrange(80, 176) for _ in range(C)]
-            for r in range(R):
-                for c in range(C):
-                    accs[r][c].add(*hw.bdu16(A[r], B[c], fa, fb, sa[r], sb[c]))
-            a_bits = pack_lanes([pack_lanes(row, 4) for row in A], 64)
-            b_bits = pack_lanes([pack_lanes(col, 4) for col in B], 64)
-            lin.append(pack([(1 if k == 0 else 0, 4), (1 if k == kb - 1 else 0, 4),
-                             (fa, 4), (fb, 4), (a_bits, R * 64), (pack_lanes(sa, 8), R * 8),
-                             (b_bits, C * 64), (pack_lanes(sb, 8), C * 8)]))
-        outs = [accs[r][c].fp32_bits() for r in range(R) for c in range(C)]
-        lout.append(pack([(pack_lanes(outs, 32), R * C * 32)]))
+            a_bits = pack_lanes([pack_lanes(A[k][r][0], 4) for r in range(R)], 64)
+            b_bits = pack_lanes([pack_lanes(B[k][c][0], 4) for c in range(C)], 64)
+            lin.append(pack([(1, 4), (1 if k == 0 else 0, 4), (1 if k == kb - 1 else 0, 4),
+                             (fa, 4), (fb, 4),
+                             (a_bits, R * 64), (pack_lanes([A[k][r][1] for r in range(R)], 8), R * 8),
+                             (pack_lanes(axm, 7), 32),
+                             (b_bits, C * 64), (pack_lanes([B[k][c][1] for c in range(C)], 8), C * 8),
+                             (pack_lanes(bxm, 7), 32)]))
+        for c in range(C):
+            lout.append(pack([(c, 4), (pack_lanes([out[r][c] for r in range(R)], 32), R * 32)]))
     write("tile_in", lin)
     write("tile_out", lout)
     return len(lin), len(lout)
@@ -184,6 +207,7 @@ def main():
         "N_FWHT": gen_fwht(),
         "N_RNG": gen_rng(),
         "N_QUANT": gen_quant(),
+        "N_AACC": gen_aacc(),
     }
     counts["N_TILE_IN"], counts["N_TILE_OUT"] = gen_tile()
     with open(os.path.join(OUT, "counts.vh"), "w") as f:

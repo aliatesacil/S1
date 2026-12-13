@@ -15,10 +15,11 @@ BUILD   := build
 VEC     := $(BUILD)/vec
 SIM     := $(BUILD)/sim
 
-RTL_CORE := rtl/s1_decode.v rtl/s1_bdu16.v rtl/s1_xacc.v
-TBS      := bdu16 xacc fwht16 rng quant16 tile
+RTL_CORE := rtl/s1_decode.v rtl/s1_decode16.v rtl/s1_bdu16.v rtl/s1_aacc.v rtl/s1_fx2fp32.v
+TBS      := bdu16 aacc xacc fwht16 rng quant16 tile
 
-tb_deps_bdu16   := rtl/s1_bdu16.v rtl/s1_decode.v
+tb_deps_bdu16   := rtl/s1_bdu16.v rtl/s1_decode16.v rtl/s1_decode.v
+tb_deps_aacc    := rtl/s1_aacc.v rtl/s1_fx2fp32.v
 tb_deps_xacc    := rtl/s1_xacc.v
 tb_deps_fwht16  := rtl/s1_fwht16.v
 tb_deps_rng     := rtl/s1_rng.v
@@ -54,6 +55,7 @@ sim: $(addprefix $(SIM)/,$(TBS))
 lint:
 	verilator --lint-only -Wall -Wno-DECLFILENAME -Wno-UNUSEDSIGNAL --top-module s1_tile rtl/s1_tile.v $(RTL_CORE)
 	verilator --lint-only -Wall -Wno-DECLFILENAME -Wno-UNUSEDSIGNAL rtl/s1_quant16.v
+	verilator --lint-only -Wall -Wno-DECLFILENAME -Wno-UNUSEDSIGNAL rtl/s1_xacc.v
 	verilator --lint-only -Wall -Wno-DECLFILENAME rtl/s1_fwht16.v
 	verilator --lint-only -Wall -Wno-DECLFILENAME rtl/s1_rng.v
 	@echo "lint clean"

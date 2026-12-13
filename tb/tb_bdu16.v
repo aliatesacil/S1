@@ -1,16 +1,20 @@
-// Testbench: s1_bdu16 vs golden vectors (build/vec/bdu.hex)
+// Testbench: s1_decode16 x2 + s1_bdu16 vs golden vectors (build/vec/bdu.hex)
 `timescale 1ns/1ps
 `include "counts.vh"
 module tb_bdu16;
-    localparam W = 184, N = `N_BDU, LAT = 3;
+    localparam W = 184, N = `N_BDU, LAT = 2;
     reg [W-1:0] mem [0:N-1];
     reg clk = 0, rst = 1, in_valid = 0;
     reg [2:0] fa, fb; reg [7:0] sa, sb; reg [63:0] a, b;
     wire ov; wire signed [20:0] v; wire signed [7:0] e;
     integer i, oi, errors;
     always #5 clk = ~clk;
-    s1_bdu16 dut (.clk(clk), .rst(rst), .in_valid(in_valid), .fmt_a(fa), .fmt_b(fb),
-                  .sa(sa), .sb(sb), .a_codes(a), .b_codes(b), .out_valid(ov), .v(v), .e(e));
+    // edge decoders + BDU core, as in s1_tile
+    wire [79:0] qa, qb; wire [6:0] xa, xb; wire [2:0] ma, mb;
+    s1_decode16 da (.codes(a), .fmt(fa), .scale(sa), .q(qa), .x(xa), .m(ma));
+    s1_decode16 db (.codes(b), .fmt(fb), .scale(sb), .q(qb), .x(xb), .m(mb));
+    s1_bdu16 dut (.clk(clk), .rst(rst), .in_valid(in_valid), .qa(qa), .qb(qb), .xa(xa), .xb(xb),
+                  .ma(ma), .mb(mb), .out_valid(ov), .v(v), .e(e));
     initial begin
         $readmemh("../build/vec/bdu.hex", mem);
         errors = 0; oi = 0;

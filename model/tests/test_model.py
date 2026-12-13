@@ -179,3 +179,46 @@ def test_fakequant_matches_hw():
         got = fq.quantize(torch.tensor(xs, dtype=torch.float64), fq.QCfg(elem)).numpy()
         agree = np.isclose(got, np.array(ref), rtol=1e-9, atol=0).mean()
         assert agree > 0.999, agree
+
+
+def test_aacc_accuracy_and_fp32():
+    for _ in range(300):
+        n = rng.randrange(1, 200)
+        eref = rng.randrange(-38, 35)
+        acc = hw.Aacc()
+        exact = Fraction(0)
+        for k in range(n):
+            v = rng.randrange(-(1 << 20) + 1, 1 << 20)
+            e = eref - rng.choice([0, 0, 1, 2, 5, 13, 30, 70])
+            acc.add(v, e, eref, first=(k == 0))
+            exact += Fraction(v) * Fraction(2) ** e
+        assert not acc.ovf
+        got = Fraction(acc.acc) * Fraction(2) ** (eref - hw.AACC_G)
+        # floor truncation: < 1 LSB of the anchored grid per block
+        assert exact - got >= 0 and exact - got < n * Fraction(2) ** (eref - hw.AACC_G)
+        ref = np.float32(float(acc.acc) * 2.0 ** (eref - hw.AACC_G))
+        assert hw.fx_to_fp32_bits(acc.acc, eref - hw.AACC_G) == int(ref.view(np.uint32))
+
+
+def test_aacc_anchor_violation_flag():
+    acc = hw.Aacc()
+    acc.add(5, 3, 2, first=True)
+    assert acc.ovf
+    acc.add(5, 1, 2, first=True)
+    assert not acc.ovf
+
+
+def test_tile_gemm_matches_float():
+    for _ in range(20):
+        R, C, K = 3, 5, rng.randrange(1, 9)
+        fa, fb = rng.choice([0, 1, 2]), rng.choice([0, 1, 2])
+        A = [[([rng.randrange(16) for _ in range(16)], rng.randrange(60, 200)) for _ in range(R)] for _ in range(K)]
+        B = [[([rng.randrange(16) for _ in range(16)], rng.randrange(60, 200)) for _ in range(C)] for _ in range(K)]
+        out, ovf, _, _ = hw.tile_gemm(A, B, fa, fb)
+        assert not ovf
+        for r in range(R):
+            for c in range(C):
+                ref = sum(np.dot(hw.dequant_block(*A[k][r], fa), hw.dequant_block(*B[k][c], fb)) for k in range(K))
+                got = hw.fp32_from_bits(out[r][c])
+                assert abs(got - ref) <= 1e-5 * max(1.0, abs(ref)) + 2.0 ** -20 * max(
+                    hw.ue5m3_value(A[k][r][1]) * hw.ue5m3_value(B[k][c][1]) for k in range(K)) * 4096

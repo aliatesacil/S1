@@ -1,0 +1,103 @@
+{
+ "blocks": {
+  "bdu": {
+   "label": "BDU16 core (16 MAC, 4-bit, UE5M3)",
+   "tr": 42676,
+   "ge": 10669.0,
+   "ff": 190,
+   "macs": 16,
+   "note": ""
+  },
+  "bdu_p2": {
+   "label": "BDU16 core, pow2-only scales",
+   "tr": 36490,
+   "ge": 9122.5,
+   "ff": 160,
+   "macs": 16,
+   "note": "ablation"
+  },
+  "dec": {
+   "label": "DECODE16 (edge decoder, 1 block)",
+   "tr": 3606,
+   "ge": 901.5,
+   "ff": 0,
+   "macs": 0,
+   "note": "1 per tile row/column"
+  },
+  "aacc": {
+   "label": "AACC (anchored accumulator)",
+   "tr": 5254,
+   "ge": 1313.5,
+   "ff": 98,
+   "macs": 0,
+   "note": "1 per BDU"
+  },
+  "cvt": {
+   "label": "FX2FP32 (output converter)",
+   "tr": 7274,
+   "ge": 1818.5,
+   "ff": 0,
+   "macs": 0,
+   "note": "1 per tile row"
+  },
+  "xacc": {
+   "label": "XACC (floating block accumulator)",
+   "tr": 18162,
+   "ge": 4540.5,
+   "ff": 100,
+   "macs": 0,
+   "note": "partial-sum unit, not in tile"
+  },
+  "i8": {
+   "label": "INT8 dot16 + INT32 acc (reference)",
+   "tr": 83550,
+   "ge": 20887.5,
+   "ff": 248,
+   "macs": 16,
+   "note": "reference"
+  },
+  "bf16": {
+   "label": "BF16 dot16, simplified, no acc (reference)",
+   "tr": 127160,
+   "ge": 31790.0,
+   "ff": 1844,
+   "macs": 16,
+   "note": "reference, under-estimates BF16"
+  },
+  "fwht": {
+   "label": "FWHT16 (Hadamard rotation)",
+   "tr": 69694,
+   "ge": 17423.5,
+   "ff": 1212,
+   "macs": 0,
+   "note": ""
+  },
+  "quant": {
+   "label": "QUANT16 (block compressor)",
+   "tr": 315232,
+   "ge": 78808.0,
+   "ff": 2240,
+   "macs": 0,
+   "note": ""
+  },
+  "rng": {
+   "label": "RNG (16-lane xorshift32)",
+   "tr": 31688,
+   "ge": 7922.0,
+   "ff": 1024,
+   "macs": 0,
+   "note": ""
+  },
+  "tile": {
+   "label": "Tile 4x4 (complete)",
+   "tr": 827324,
+   "ge": 206831.0,
+   "ff": 7994,
+   "macs": 256,
+   "note": "small R,C: edge/drain overhead not amortised"
+  }
+ },
+ "tile16_ge": 3216472.0,
+ "tile16_ge_per_mac": 785.271484375,
+ "int8_ge_per_mac": 1305.46875
+}
