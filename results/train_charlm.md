@@ -9,3 +9,4 @@ point (it runs on the S1 vector unit).
 | Recipe | Final val loss | vs FP32 | Bits per byte |
 |---|---:|---:|---:|
 | fp32 | 1.8421 | - | 2.658 |
+| s1_nosr | 1.9185 | +4.1% | 2.768 |
